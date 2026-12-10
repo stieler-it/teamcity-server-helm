@@ -71,7 +71,9 @@ spec:
       {{- end }}
       volumes:
       - name: server-data
-        hostPath:
-          # If you have more than 1 worker node, you should use a PVC instead
-          path: /data/teamcity/server-data
-          type: Directory
+        {{- if .Values.persistence.enabled }}
+        persistentVolumeClaim:
+          claimName: {{ .Values.persistence.existingClaim | default (include "teamcity.fullname" .) }}
+        {{- else }}
+        emptyDir: {}
+        {{- end }}

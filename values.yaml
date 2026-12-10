@@ -73,6 +73,22 @@ autoscaling:
   targetCPUUtilizationPercentage: 80
   # targetMemoryUtilizationPercentage: 80
 
+persistence:
+  # Without persistence the data directory is an emptyDir and lost on restart
+  enabled: true
+  # Use an existing PVC instead of creating one
+  existingClaim: ""
+  # "" uses the cluster's default StorageClass, "-" sets storageClassName: ""
+  # (for binding to a pre-created PV without a class)
+  storageClass: ""
+  # Bind to a specific pre-created PV
+  volumeName: ""
+  accessModes:
+    - ReadWriteOnce
+  size: 50Gi
+  labels: {}
+  annotations: {}
+
 nodeSelector: {}
 
 tolerations: []

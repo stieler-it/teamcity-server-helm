@@ -3,13 +3,26 @@ kind: Pod
 metadata:
   name: "{{ include "teamcity.fullname" . }}-test-connection"
   labels:
-    {{- include "teamcity.labels" . | nindent 4 }}
+    helm.sh/chart: {{ include "teamcity.chart" . }}
+    app.kubernetes.io/managed-by: {{ .Release.Service }}
   annotations:
     "helm.sh/hook": test
+    "helm.sh/hook-delete-policy": before-hook-creation,hook-succeeded
 spec:
+  automountServiceAccountToken: false
+  securityContext:
+    runAsNonRoot: true
+    runAsUser: 65534
+    seccompProfile:
+      type: RuntimeDefault
   containers:
     - name: wget
-      image: busybox
+      image: busybox:1.38.0
       command: ['wget']
-      args: ['{{ include "teamcity.fullname" . }}:{{ .Values.service.port }}']
+      args: ['-qO', '/dev/null', 'http://{{ include "teamcity.fullname" . }}:{{ .Values.service.port }}/healthCheck/healthy']
+      securityContext:
+        allowPrivilegeEscalation: false
+        capabilities:
+          drop:
+            - ALL
   restartPolicy: Never

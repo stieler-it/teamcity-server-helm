@@ -1,3 +1,6 @@
+{{- if gt (int .Values.replicaCount) 1 }}
+{{- fail "replicaCount must be 0 or 1: several TeamCity servers must not share one data directory without a multinode setup" }}
+{{- end }}
 apiVersion: apps/v1
 kind: Deployment
 metadata:
@@ -5,9 +8,7 @@ metadata:
   labels:
     {{- include "teamcity.labels" . | nindent 4 }}
 spec:
-  {{- if not .Values.autoscaling.enabled }}
   replicas: {{ .Values.replicaCount }}
-  {{- end }}
   selector:
     matchLabels:
       {{- include "teamcity.selectorLabels" . | nindent 6 }}
@@ -27,6 +28,9 @@ spec:
         {{- toYaml . | nindent 8 }}
       {{- end }}
       serviceAccountName: {{ include "teamcity.serviceAccountName" . }}
+      # Service links would inject TEAMCITY_* variables into the container
+      enableServiceLinks: false
+      terminationGracePeriodSeconds: {{ .Values.terminationGracePeriodSeconds }}
       securityContext:
         {{- toYaml .Values.podSecurityContext | nindent 8 }}
       containers:
@@ -38,23 +42,39 @@ spec:
           env:
           - name: TEAMCITY_HTTPS_PROXY_ENABLED
             value: "true"
+          {{- with .Values.extraEnv }}
+          {{- toYaml . | nindent 10 }}
+          {{- end }}
           volumeMounts:
           - mountPath: /data/teamcity_server/datadir
             name: server-data
           ports:
             - name: http
-              containerPort: {{ .Values.service.port }}
+              containerPort: 8111
               protocol: TCP
+          # /healthCheck/healthy also succeeds during initialization and maintenance.
+          # /healthCheck/ready would return 503 while a data upgrade awaits
+          # confirmation, which would make that page unreachable via the ingress.
+          startupProbe:
+            httpGet:
+              path: /healthCheck/healthy
+              port: http
+            periodSeconds: 10
+            timeoutSeconds: 5
+            failureThreshold: 60
           livenessProbe:
             httpGet:
-              # TeamCity responds with 401 or 503 so we check the icon instead
-              path: /img/icons/favicon.ico
+              path: /healthCheck/healthy
               port: http
-            initialDelaySeconds: 180
+            periodSeconds: 10
+            timeoutSeconds: 5
+            failureThreshold: 6
           readinessProbe:
             httpGet:
-              path: /img/icons/favicon.ico
+              path: /healthCheck/healthy
               port: http
+            periodSeconds: 10
+            timeoutSeconds: 5
           resources:
             {{- toYaml .Values.resources | nindent 12 }}
       {{- with .Values.nodeSelector }}

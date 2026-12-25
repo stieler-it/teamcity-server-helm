@@ -2,6 +2,7 @@
 # This is a YAML-formatted file.
 # Declare variables to be passed into your templates.
 
+# 0 or 1. TeamCity cannot be scaled by adding replicas.
 replicaCount: 1
 
 image:
@@ -25,16 +26,31 @@ serviceAccount:
 
 podAnnotations: {}
 
-podSecurityContext: {}
-  # fsGroup: 2000
+# The image runs as tcuser (1000:1000)
+podSecurityContext:
+  runAsNonRoot: true
+  runAsUser: 1000
+  runAsGroup: 1000
+  # Makes the data volume writable for TeamCity (not applied to hostPath volumes)
+  fsGroup: 1000
+  fsGroupChangePolicy: OnRootMismatch
+  seccompProfile:
+    type: RuntimeDefault
 
-securityContext: {}
-  # capabilities:
-  #   drop:
-  #   - ALL
-  # readOnlyRootFilesystem: true
-  # runAsNonRoot: true
-  # runAsUser: 1000
+securityContext:
+  allowPrivilegeEscalation: false
+  capabilities:
+    drop:
+      - ALL
+
+# Additional environment variables, e.g. the JVM options. Keep resources.limits.memory
+# well above -Xmx, the image defaults to -Xmx2g.
+extraEnv: []
+  # - name: TEAMCITY_SERVER_MEM_OPTS
+  #   value: "-Xmx3g -XX:ReservedCodeCacheSize=640m"
+
+# Time for TeamCity to shut down cleanly before it is killed
+terminationGracePeriodSeconds: 120
 
 service:
   type: ClusterIP
@@ -49,31 +65,21 @@ ingress:
       paths:
         - path: /
           pathType: ImplementationSpecific
- # tls:
- #  - secretName: teamcity-tls
- #    hosts:
- #      - teamcity.stieler.it
+  tls: []
+  #  - secretName: teamcity-tls
+  #    hosts:
+  #      - teamcity.local
 
-resources:
-  # We usually recommend not to specify default resources and to leave this as a conscious
-  # choice for the user. This also increases chances charts run on environments with little
-  # resources, such as Minikube. If you do want to specify resources, uncomment the following
-  # lines, adjust them as necessary, and remove the curly braces after 'resources:'.
+# No defaults, as they depend on the environment. Example for the default -Xmx2g:
+resources: {}
+  # requests:
+  #   cpu: 1
+  #   memory: 3Gi
   # limits:
-  #  cpu: 4
-  #  memory: 2Gi
-  #requests:
-  #  cpu: 1
-  #  memory: 2Gi
-
-autoscaling:
-  enabled: false
-  minReplicas: 1
-  maxReplicas: 100
-  targetCPUUtilizationPercentage: 80
-  # targetMemoryUtilizationPercentage: 80
+  #   memory: 4Gi
 
 persistence:
+  # The created PVC is kept on helm uninstall.
   # Without persistence the data directory is an emptyDir and lost on restart
   enabled: true
   # Use an existing PVC instead of creating one

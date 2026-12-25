@@ -8,10 +8,8 @@ metadata:
     {{- with .Values.persistence.labels }}
     {{- toYaml . | nindent 4 }}
     {{- end }}
-  {{- with .Values.persistence.annotations }}
   annotations:
-    {{- toYaml . | nindent 4 }}
-  {{- end }}
+    {{- toYaml (merge (dict) .Values.persistence.annotations (dict "helm.sh/resource-policy" "keep")) | nindent 4 }}
 spec:
   accessModes:
     {{- toYaml .Values.persistence.accessModes | nindent 4 }}
